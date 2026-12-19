@@ -1,0 +1,68 @@
+# Arin Huxley — Multi-Timeframe ICT Toolkit
+
+Indicator for **TradingView (Pine Script)** and the **Exness web terminal (Indie)** that shows
+ICT Concepts points of interest from several timeframes on one chart — no switching timeframes.
+
+![Arin Huxley on XAUUSD](screenshots/xauusd.png)
+
+## Features
+
+- **Fair Value Gaps (FVG)** from 4 timeframes at once (default 5M · 1H · 30M · 15M), each with its own color
+- **Balanced Price Range (BPR)** — bullish FVG meeting bearish FVG on the same timeframe
+  - only active FVGs form a BPR; one new FVG can form several BPRs
+  - BPR is invalid if its overlap area was already mitigated by a candle body
+  - broken BPR can flip into the opposite BPR
+  - min / max BPR size filter
+- **Full-body mitigation**: an FVG / BPR disappears once a candle body closes completely through it
+- **Realtime**: higher-timeframe zones update with the forming candle, not only at candle close
+- **MSS / BOS** market structure on the chart timeframe
+- **Order Blocks & Breaker Blocks**, multi-timeframe (4 slots) + optional chart-timeframe OB
+- Per-timeframe **Show FVG / Show BPR** toggles, labels like `FVG 1H`, `BPR 15M`, `OB 1H`
+
+## Files
+
+| File | Platform |
+|---|---|
+| `Arin_Huxley.pine` | TradingView |
+| `Arin_Huxley_Indie.py` | Exness web terminal (Indie language) |
+
+## Install
+
+**TradingView**
+1. Open a chart → **Pine Editor** (bottom panel)
+2. Delete the template, paste the whole content of `Arin_Huxley.pine`
+3. **Save** → **Add to chart**
+
+**Exness web terminal**
+1. Open the terminal and its **Indie script editor**
+2. Paste the content of `Arin_Huxley_Indie.py` → **Save** → add it to the chart
+3. Exness resets settings on refresh, so the defaults are baked into the script — edit them at the top of the file
+
+## Known limitations
+
+- On the **30M chart** TradingView may stop the script (calculation time limit). Other chart timeframes work.
+- On Exness, big higher-timeframe zones appear when you scroll/zoom far enough back.
+
+## Credits
+
+This indicator builds on open-source work by **LuxAlgo**, used under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/):
+
+- [Fair Value Gap [LuxAlgo]](https://www.tradingview.com/scripts/luxalgo/) — FVG detection & visuals
+- [ICT Concepts [LuxAlgo]](https://www.tradingview.com/scripts/luxalgo/) — MSS / BOS
+- [Order Blocks & Breaker Blocks [LuxAlgo]](https://www.tradingview.com/scripts/luxalgo/) — order blocks
+
+Multi-timeframe approach inspired by the **MTF FVG** script by **SpaceManBTC**.
+
+Changes in this version: multi-timeframe FVG / OB, BPR detection & invalidation rules,
+full-body mitigation, realtime higher-timeframe updates, per-timeframe colors & toggles,
+Exness (Indie) port.
+
+## License
+
+[CC BY-NC-SA 4.0](LICENSE.md) — free to use, share and modify **with credit**,
+**non-commercial only**, and modified versions must use the same license.
+
+---
+
+<sub>⚠️ For education and analysis only. Not financial advice.</sub>
