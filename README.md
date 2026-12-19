@@ -3,7 +3,11 @@
 Indicator for **TradingView (Pine Script)** and the **Exness web terminal (Indie)** that shows
 ICT Concepts points of interest from several timeframes on one chart — no switching timeframes.
 
-![Arin Huxley on XAUUSD](screenshots/xauusd.png)
+![Arin Huxley on XAUUSD](screenshots/screenshotsxauusd.png)
+
+| BTCUSD | OILUSD |
+|---|---|
+| ![Arin Huxley on BTCUSD](screenshots/screenshotsbtcusd.png) | ![Arin Huxley on OILUSD](screenshots/screenshotsoilusd.png) |
 
 ## Features
 
