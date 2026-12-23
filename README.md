@@ -11,7 +11,7 @@ ICT Concepts points of interest from several timeframes on one chart — no swit
 
 ## Features
 
-- **Fair Value Gaps (FVG)** from 4 timeframes at once (default 5M · 1H · 30M · 15M), each with its own color
+- **Fair Value Gaps (FVG)** from 4 timeframes at once (default 1H · 30M · 15M · 5M), each with its own color
 - **Balanced Price Range (BPR)** — bullish FVG meeting bearish FVG on the same timeframe
   - only active FVGs form a BPR; one new FVG can form several BPRs
   - BPR is invalid if its overlap area was already mitigated by a candle body
@@ -44,8 +44,10 @@ ICT Concepts points of interest from several timeframes on one chart — no swit
 
 ## Known limitations
 
-- On the **30M chart** TradingView may stop the script (calculation time limit). Other chart timeframes work.
-- On Exness, big higher-timeframe zones appear when you scroll/zoom far enough back.
+- **TradingView:** each timeframe uses its latest 5,000 candles, so older zones may not show. If TradingView still
+  reports the calculation time limit, lower **Max Candle History per TF** in the settings.
+- **Exness:** older higher-timeframe zones are loaded from that timeframe's own history, as far back as Exness provides it.
+  If the script times out, turn off **Load Older Zones**. Older breaker blocks are not loaded this way.
 
 ## Credits
 
