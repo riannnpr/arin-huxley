@@ -1,7 +1,7 @@
 // This work is licensed under CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/ lalu // © LuxAlgo (original) · modified by riannnpr
 
 //@version=5
-indicator("Arin Huxley", "Arin Huxley", overlay = true, max_boxes_count = 500, max_labels_count = 500, max_lines_count = 500)
+indicator("Arin Huxley", "Arin Huxley", overlay = true, max_boxes_count = 500, max_labels_count = 500, max_lines_count = 500, calc_bars_count = 5000)
 
 //-----------------------------------------------------------------------------
 // Settings
@@ -11,6 +11,7 @@ bprMinAtr  = input.float(0.0, "Min BPR Size (x ATR)", minval = 0, step = 0.05, g
 bprDirMode = input.string("Newer FVG", "BPR Direction Follows", options = ["Newer FVG", "Older FVG"], group = "General", tooltip = "Arah BPR mengikuti FVG yang terbentuk belakangan (default) atau FVG yang lebih lama.")
 maxFvg     = input.int(15, "Max Active FVG per TF", minval = 1, maxval = 50, group = "General")
 maxBpr     = input.int(15, "Max BPR per TF", minval = 1, maxval = 50, group = "General")
+maxHist    = input.int(5000, "Max Candle History per TF", minval = 500, maxval = 20000, step = 500, group = "General", tooltip = "Jumlah candle terakhir yang dihitung di tiap TF slot (FVG, BPR, Order Block). Turunkan kalau TradingView masih menampilkan pesan batas waktu kalkulasi.")
 showLabels = input.bool(true, "Show TF Labels", group = "General")
 lblCss     = input.color(#fff59d, "TF Label Color", group = "General", tooltip = "Satu warna teks label TF (FVG & BPR) untuk semua timeframe.")
 lblSizeIn  = input.string("Normal", "TF Label Size", options = ["Tiny", "Small", "Normal", "Large", "Huge"], group = "General")
@@ -26,7 +27,7 @@ dashSize = input.string("Small", "Size", options = ["Tiny", "Small", "Normal"], 
 on1 = input.bool(true, "Enable", group = "TF 1")
 sf1 = input.bool(true, "Show FVG", inline = "show1", group = "TF 1")
 sb1 = input.bool(true, "Show BPR", inline = "show1", group = "TF 1")
-tf1 = input.timeframe("5", "Timeframe", group = "TF 1")
+tf1 = input.timeframe("60", "Timeframe", group = "TF 1")
 fb1 = input.color(color.new(#006064, 80), "Bull FVG", group = "TF 1")
 fr1 = input.color(color.new(#801922, 80), "Bear FVG", group = "TF 1")
 bb1 = input.color(color.new(#0c3299, 80), "Bull BPR", group = "TF 1")
@@ -34,9 +35,9 @@ br1 = input.color(color.new(#e65100, 80), "Bear BPR", group = "TF 1")
 
 // Slot TF 2
 on2 = input.bool(true, "Enable", group = "TF 2")
-sf2 = input.bool(true, "Show FVG", inline = "show2", group = "TF 2")
+sf2 = input.bool(false, "Show FVG", inline = "show2", group = "TF 2")
 sb2 = input.bool(true, "Show BPR", inline = "show2", group = "TF 2")
-tf2 = input.timeframe("60", "Timeframe", group = "TF 2")
+tf2 = input.timeframe("30", "Timeframe", group = "TF 2")
 fb2 = input.color(color.new(#006064, 75), "Bull FVG", group = "TF 2")
 fr2 = input.color(color.new(#801922, 75), "Bear FVG", group = "TF 2")
 bb2 = input.color(color.new(#0c3299, 75), "Bull BPR", group = "TF 2")
@@ -44,9 +45,9 @@ br2 = input.color(color.new(#e65100, 75), "Bear BPR", group = "TF 2")
 
 // Slot TF 3
 on3 = input.bool(true, "Enable", group = "TF 3")
-sf3 = input.bool(true, "Show FVG", inline = "show3", group = "TF 3")
+sf3 = input.bool(false, "Show FVG", inline = "show3", group = "TF 3")
 sb3 = input.bool(true, "Show BPR", inline = "show3", group = "TF 3")
-tf3 = input.timeframe("30", "Timeframe", group = "TF 3")
+tf3 = input.timeframe("15", "Timeframe", group = "TF 3")
 fb3 = input.color(color.new(#006064, 70), "Bull FVG", group = "TF 3")
 fr3 = input.color(color.new(#801922, 70), "Bear FVG", group = "TF 3")
 bb3 = input.color(color.new(#0c3299, 70), "Bull BPR", group = "TF 3")
@@ -54,9 +55,9 @@ br3 = input.color(color.new(#e65100, 70), "Bear BPR", group = "TF 3")
 
 // Slot TF 4
 on4 = input.bool(true, "Enable", group = "TF 4")
-sf4 = input.bool(true, "Show FVG", inline = "show4", group = "TF 4")
+sf4 = input.bool(false, "Show FVG", inline = "show4", group = "TF 4")
 sb4 = input.bool(true, "Show BPR", inline = "show4", group = "TF 4")
-tf4 = input.timeframe("15", "Timeframe", group = "TF 4")
+tf4 = input.timeframe("5", "Timeframe", group = "TF 4")
 fb4 = input.color(color.new(#006064, 65), "Bull FVG", group = "TF 4")
 fr4 = input.color(color.new(#801922, 65), "Bear FVG", group = "TF 4")
 bb4 = input.color(color.new(#0c3299, 65), "Bull BPR", group = "TF 4")
@@ -72,7 +73,10 @@ type Gap
     int   t0
     int   mt  = 0
     bool  hid = false
-    int   c3  = 0
+    // candle TF slot sesudah FVG terbentuk yang body-nya menyentuh zona (waktu, body atas, body bawah)
+    array<int>   ts
+    array<float> hs
+    array<float> ls
 
 type Bpr
     float top
@@ -88,7 +92,7 @@ type Bpr
 f_solid(c) => color.rgb(color.r(c), color.g(c), color.b(c))
 
 f_tfLbl(sec) =>
-    sec >= 86400 ? str.tostring(int(sec / 86400)) + "D" : sec >= 3600 ? str.tostring(int(sec / 3600)) + "H" : str.tostring(int(sec / 60)) + "M"
+    sec >= 2628000 ? str.tostring(math.round(sec / 2628003)) + "MN" : sec % 604800 == 0 ? str.tostring(int(sec / 604800)) + "W" : sec % 86400 == 0 ? str.tostring(int(sec / 86400)) + "D" : sec % 3600 == 0 ? str.tostring(int(sec / 3600)) + "H" : sec % 60 == 0 ? str.tostring(int(sec / 60)) + "M" : str.tostring(sec) + "S"
 
 f_cntG(arr, side) =>
     int c = 0
@@ -134,24 +138,23 @@ f_fb(dir, zTop, zBot, o, c) =>
     spans or beyond
 
 // Apakah area calon BPR (oT..oB) sudah termitigasi full body oleh candle TF slot
-// setelah FVG lama terbentuk (tFrom) dan sebelum candle pertama FVG baru (tTo)?
-f_oMit(side, oT, oB, tFrom, tTo, tA, oA, cA) =>
+// setelah FVG lama terbentuk dan sebelum candle pertama FVG baru (tTo)?
+// Cukup memeriksa candle yang pernah menyentuh FVG lama itu (dicatat di f_step), bukan seluruh histori.
+f_oMit(Gap g, float oT, float oB, int tTo) =>
     bool m = false
-    int n = tA.size()
+    int n = g.ts.size()
     if n > 0
-        for k = n - 1 to 0
-            tk = tA.get(k)
-            if tk <= tFrom
+        for k = 0 to n - 1
+            if g.ts.get(k) >= tTo
                 break
-            if tk < tTo
-                if f_fb(side, oT, oB, oA.get(k), cA.get(k))
-                    m := true
-                    break
+            if f_fb(g.dir, oT, oB, g.hs.get(k), g.ls.get(k))
+                m := true
+                break
     m
 
 // Satu langkah state untuk satu candle TF slot (candle ct): mitigasi full body -> FVG baru -> BPR.
-// Hanya mengubah state (array), tidak menggambar.
-f_step(act, d, tp, bt, t0, atrV, ct, co, cc, secMs, gaps, pend, bprs, last, tA, oA, cA) =>
+// Hanya mengubah state (array), tidak menggambar. rec = catat sentuhan zona (dimatikan saat simulasi realtime).
+f_step(act, d, tp, bt, t0, atrV, ct, co, cc, secMs, gaps, pend, bprs, last, rec) =>
     bool nBullBpr = false
     bool nBearBpr = false
     bool nBullGap = false
@@ -161,9 +164,8 @@ f_step(act, d, tp, bt, t0, atrV, ct, co, cc, secMs, gaps, pend, bprs, last, tA, 
         newC = not na(ct) and ct != last.get(1)
         if newC
             last.set(1, ct)
-            tA.push(ct)
-            oA.push(co)
-            cA.push(cc)
+            bHi = math.max(co, cc)
+            bLo = math.min(co, cc)
 
             if gaps.size() > 0
                 for i = gaps.size() - 1 to 0
@@ -174,6 +176,10 @@ f_step(act, d, tp, bt, t0, atrV, ct, co, cc, secMs, gaps, pend, bprs, last, tA, 
                         gaps.remove(i)
                         if pend.size() > 20
                             pend.shift()
+                    else if rec and (g.dir == -1 ? bHi > g.bot : bLo < g.top)
+                        g.ts.push(ct)
+                        g.hs.push(bHi)
+                        g.ls.push(bLo)
 
             if bprs.size() > 0
                 for i = bprs.size() - 1 to 0
@@ -200,7 +206,7 @@ f_step(act, d, tp, bt, t0, atrV, ct, co, cc, secMs, gaps, pend, bprs, last, tA, 
                         if og.dir != dd
                             tt = math.min(tp, og.top)
                             bb = math.max(bt, og.bot)
-                            if tt - bb > nz(atrV) * bprMinAtr and not f_oMit(og.dir, tt, bb, og.c3, t0, tA, oA, cA)
+                            if tt - bb > nz(atrV) * bprMinAtr and not f_oMit(og, tt, bb, t0)
                                 bd = bprDirMode == "Newer FVG" ? dd : og.dir
                                 bprs.push(Bpr.new(tt, bb, bd, math.min(t0, og.t0)))
                                 og.hid := true
@@ -219,7 +225,7 @@ f_step(act, d, tp, bt, t0, atrV, ct, co, cc, secMs, gaps, pend, bprs, last, tA, 
                         else if pg.dir != dd
                             tt2 = math.min(tp, pg.top)
                             bb2 = math.max(bt, pg.bot)
-                            if tt2 - bb2 > nz(atrV) * bprMinAtr and not f_oMit(pg.dir, tt2, bb2, pg.c3, t0, tA, oA, cA)
+                            if tt2 - bb2 > nz(atrV) * bprMinAtr and not f_oMit(pg, tt2, bb2, t0)
                                 bd2 = bprDirMode == "Newer FVG" ? dd : pg.dir
                                 bprs.push(Bpr.new(tt2, bb2, bd2, math.min(t0, pg.t0)))
                                 nForm += 1
@@ -232,7 +238,7 @@ f_step(act, d, tp, bt, t0, atrV, ct, co, cc, secMs, gaps, pend, bprs, last, tA, 
                     bprs.shift()
 
                 // nForm == 0: FVG biasa (tampil). Sudah jadi BPR: disimpan tersembunyi supaya bisa berpasangan lagi.
-                gaps.push(Gap.new(tp, bt, dd, t0, 0, nForm > 0, ct))
+                gaps.push(Gap.new(tp, bt, dd, t0, 0, nForm > 0, array.new<int>(0), array.new<float>(0), array.new<float>(0)))
                 if nForm == 0
                     if dd == 1
                         nBullGap := true
@@ -267,7 +273,7 @@ f_draw(gaps, bprs, tfTxt, cFb, cFr, cBb, cBr, showF, showB, dBox, dLbl) =>
 
 // REALTIME: salin state yang sudah committed, terapkan (1) candle TF slot yang baru close tapi belum committed
 // dan (2) candle TF slot yang sedang berjalan, lalu gambar hasilnya. State asli dikembalikan (rollback) sesudahnya.
-f_live(act, tfTxt, secMs, d, tp, bt, t0, a, ct, co, cc, ld, ltp, lbt, lt0, la, lct, lco, lcc, cFb, cFr, cBb, cBr, showF, showB, gaps, pend, bprs, last, tA, oA, cA, dBox, dLbl) =>
+f_live(act, tfTxt, secMs, d, tp, bt, t0, a, ct, co, cc, ld, ltp, lbt, lt0, la, lct, lco, lcc, cFb, cFr, cBb, cBr, showF, showB, gaps, pend, bprs, last, dBox, dLbl) =>
     int cGb = 0
     int cGs = 0
     int cBb2 = 0
@@ -284,10 +290,9 @@ f_live(act, tfTxt, secMs, d, tp, bt, t0, a, ct, co, cc, ld, ltp, lbt, lt0, la, l
             tbp.push(b.copy())
         int l0 = last.get(0)
         int l1 = last.get(1)
-        int nA = tA.size()
 
-        f_step(true, d, tp, bt, t0, a, ct, co, cc, secMs, tg, tq, tbp, last, tA, oA, cA)
-        f_step(true, ld, ltp, lbt, lt0, la, lct, lco, lcc, secMs, tg, tq, tbp, last, tA, oA, cA)
+        f_step(true, d, tp, bt, t0, a, ct, co, cc, secMs, tg, tq, tbp, last, false)
+        f_step(true, ld, ltp, lbt, lt0, la, lct, lco, lcc, secMs, tg, tq, tbp, last, false)
 
         f_draw(tg, tbp, tfTxt, cFb, cFr, cBb, cBr, showF, showB, dBox, dLbl)
         cGb := f_cntG(tg, 1)
@@ -297,10 +302,6 @@ f_live(act, tfTxt, secMs, d, tp, bt, t0, a, ct, co, cc, ld, ltp, lbt, lt0, la, l
 
         last.set(0, l0)
         last.set(1, l1)
-        while tA.size() > nA
-            tA.pop()
-            oA.pop()
-            cA.pop()
     [cGb, cGs, cBb2, cBs]
 
 //-----------------------------------------------------------------------------
@@ -310,33 +311,21 @@ var gaps1 = array.new<Gap>(0)
 var pend1 = array.new<Gap>(0)
 var bprs1 = array.new<Bpr>(0)
 var last1 = array.new<int>(2, 0)
-var tA1 = array.new<int>(0)
-var oA1 = array.new<float>(0)
-var cA1 = array.new<float>(0)
 
 var gaps2 = array.new<Gap>(0)
 var pend2 = array.new<Gap>(0)
 var bprs2 = array.new<Bpr>(0)
 var last2 = array.new<int>(2, 0)
-var tA2 = array.new<int>(0)
-var oA2 = array.new<float>(0)
-var cA2 = array.new<float>(0)
 
 var gaps3 = array.new<Gap>(0)
 var pend3 = array.new<Gap>(0)
 var bprs3 = array.new<Bpr>(0)
 var last3 = array.new<int>(2, 0)
-var tA3 = array.new<int>(0)
-var oA3 = array.new<float>(0)
-var cA3 = array.new<float>(0)
 
 var gaps4 = array.new<Gap>(0)
 var pend4 = array.new<Gap>(0)
 var bprs4 = array.new<Bpr>(0)
 var last4 = array.new<int>(2, 0)
-var tA4 = array.new<int>(0)
-var oA4 = array.new<float>(0)
-var cA4 = array.new<float>(0)
 
 var dBox = array.new<box>(0)
 var dLbl = array.new<label>(0)
@@ -363,14 +352,15 @@ tf2e = act2 ? tf2 : timeframe.period
 tf3e = act3 ? tf3 : timeframe.period
 tf4e = act4 ? tf4 : timeframe.period
 
-[d1, tp1, bt1, t01, a1, ct1, co1, cc1] = request.security(syminfo.tickerid, tf1e, f_detect(), lookahead = barmerge.lookahead_on)
-[d2, tp2, bt2, t02, a2, ct2, co2, cc2] = request.security(syminfo.tickerid, tf2e, f_detect(), lookahead = barmerge.lookahead_on)
-[d3, tp3, bt3, t03, a3, ct3, co3, cc3] = request.security(syminfo.tickerid, tf3e, f_detect(), lookahead = barmerge.lookahead_on)
-[d4, tp4, bt4, t04, a4, ct4, co4, cc4] = request.security(syminfo.tickerid, tf4e, f_detect(), lookahead = barmerge.lookahead_on)
-[ld1, ltp1, lbt1, lt01, la1, lct1, lco1, lcc1] = request.security(syminfo.tickerid, tf1e, f_detect0())
-[ld2, ltp2, lbt2, lt02, la2, lct2, lco2, lcc2] = request.security(syminfo.tickerid, tf2e, f_detect0())
-[ld3, ltp3, lbt3, lt03, la3, lct3, lco3, lcc3] = request.security(syminfo.tickerid, tf3e, f_detect0())
-[ld4, ltp4, lbt4, lt04, la4, lct4, lco4, lcc4] = request.security(syminfo.tickerid, tf4e, f_detect0())
+// calc_bars_count: candle yang berjalan hanya butuh histori pendek (ATR 14), slot nonaktif hampir tidak butuh apa-apa.
+[d1, tp1, bt1, t01, a1, ct1, co1, cc1] = request.security(syminfo.tickerid, tf1e, f_detect(), lookahead = barmerge.lookahead_on, calc_bars_count = act1 ? maxHist : 10)
+[d2, tp2, bt2, t02, a2, ct2, co2, cc2] = request.security(syminfo.tickerid, tf2e, f_detect(), lookahead = barmerge.lookahead_on, calc_bars_count = act2 ? maxHist : 10)
+[d3, tp3, bt3, t03, a3, ct3, co3, cc3] = request.security(syminfo.tickerid, tf3e, f_detect(), lookahead = barmerge.lookahead_on, calc_bars_count = act3 ? maxHist : 10)
+[d4, tp4, bt4, t04, a4, ct4, co4, cc4] = request.security(syminfo.tickerid, tf4e, f_detect(), lookahead = barmerge.lookahead_on, calc_bars_count = act4 ? maxHist : 10)
+[ld1, ltp1, lbt1, lt01, la1, lct1, lco1, lcc1] = request.security(syminfo.tickerid, tf1e, f_detect0(), calc_bars_count = act1 ? 300 : 10)
+[ld2, ltp2, lbt2, lt02, la2, lct2, lco2, lcc2] = request.security(syminfo.tickerid, tf2e, f_detect0(), calc_bars_count = act2 ? 300 : 10)
+[ld3, ltp3, lbt3, lt03, la3, lct3, lco3, lcc3] = request.security(syminfo.tickerid, tf3e, f_detect0(), calc_bars_count = act3 ? 300 : 10)
+[ld4, ltp4, lbt4, lt04, la4, lct4, lco4, lcc4] = request.security(syminfo.tickerid, tf4e, f_detect0(), calc_bars_count = act4 ? 300 : 10)
 
 lbl1 = f_tfLbl(sec1)
 lbl2 = f_tfLbl(sec2)
@@ -378,10 +368,10 @@ lbl3 = f_tfLbl(sec3)
 lbl4 = f_tfLbl(sec4)
 
 // Commit state hanya saat candle chart close (sekali per candle) -> state final sama di semua TF chart
-[bBpr1, sBpr1, bGap1, sGap1] = f_step(act1 and barstate.isconfirmed, d1, tp1, bt1, t01, a1, ct1, co1, cc1, sec1 * 1000, gaps1, pend1, bprs1, last1, tA1, oA1, cA1)
-[bBpr2, sBpr2, bGap2, sGap2] = f_step(act2 and barstate.isconfirmed, d2, tp2, bt2, t02, a2, ct2, co2, cc2, sec2 * 1000, gaps2, pend2, bprs2, last2, tA2, oA2, cA2)
-[bBpr3, sBpr3, bGap3, sGap3] = f_step(act3 and barstate.isconfirmed, d3, tp3, bt3, t03, a3, ct3, co3, cc3, sec3 * 1000, gaps3, pend3, bprs3, last3, tA3, oA3, cA3)
-[bBpr4, sBpr4, bGap4, sGap4] = f_step(act4 and barstate.isconfirmed, d4, tp4, bt4, t04, a4, ct4, co4, cc4, sec4 * 1000, gaps4, pend4, bprs4, last4, tA4, oA4, cA4)
+[bBpr1, sBpr1, bGap1, sGap1] = f_step(act1 and barstate.isconfirmed, d1, tp1, bt1, t01, a1, ct1, co1, cc1, sec1 * 1000, gaps1, pend1, bprs1, last1, true)
+[bBpr2, sBpr2, bGap2, sGap2] = f_step(act2 and barstate.isconfirmed, d2, tp2, bt2, t02, a2, ct2, co2, cc2, sec2 * 1000, gaps2, pend2, bprs2, last2, true)
+[bBpr3, sBpr3, bGap3, sGap3] = f_step(act3 and barstate.isconfirmed, d3, tp3, bt3, t03, a3, ct3, co3, cc3, sec3 * 1000, gaps3, pend3, bprs3, last3, true)
+[bBpr4, sBpr4, bGap4, sGap4] = f_step(act4 and barstate.isconfirmed, d4, tp4, bt4, t04, a4, ct4, co4, cc4, sec4 * 1000, gaps4, pend4, bprs4, last4, true)
 
 //-----------------------------------------------------------------------------
 // Gambar + Dashboard (dibangun ulang tiap tick di bar terakhir => realtime)
@@ -401,10 +391,10 @@ if barstate.islast
             y.delete()
         dLbl.clear()
 
-    [gB1, gS1, pB1, pS1] = f_live(act1, lbl1, sec1 * 1000, d1, tp1, bt1, t01, a1, ct1, co1, cc1, ld1, ltp1, lbt1, lt01, la1, lct1, lco1, lcc1, fb1, fr1, bb1, br1, sf1, sb1, gaps1, pend1, bprs1, last1, tA1, oA1, cA1, dBox, dLbl)
-    [gB2, gS2, pB2, pS2] = f_live(act2, lbl2, sec2 * 1000, d2, tp2, bt2, t02, a2, ct2, co2, cc2, ld2, ltp2, lbt2, lt02, la2, lct2, lco2, lcc2, fb2, fr2, bb2, br2, sf2, sb2, gaps2, pend2, bprs2, last2, tA2, oA2, cA2, dBox, dLbl)
-    [gB3, gS3, pB3, pS3] = f_live(act3, lbl3, sec3 * 1000, d3, tp3, bt3, t03, a3, ct3, co3, cc3, ld3, ltp3, lbt3, lt03, la3, lct3, lco3, lcc3, fb3, fr3, bb3, br3, sf3, sb3, gaps3, pend3, bprs3, last3, tA3, oA3, cA3, dBox, dLbl)
-    [gB4, gS4, pB4, pS4] = f_live(act4, lbl4, sec4 * 1000, d4, tp4, bt4, t04, a4, ct4, co4, cc4, ld4, ltp4, lbt4, lt04, la4, lct4, lco4, lcc4, fb4, fr4, bb4, br4, sf4, sb4, gaps4, pend4, bprs4, last4, tA4, oA4, cA4, dBox, dLbl)
+    [gB1, gS1, pB1, pS1] = f_live(act1, lbl1, sec1 * 1000, d1, tp1, bt1, t01, a1, ct1, co1, cc1, ld1, ltp1, lbt1, lt01, la1, lct1, lco1, lcc1, fb1, fr1, bb1, br1, sf1, sb1, gaps1, pend1, bprs1, last1, dBox, dLbl)
+    [gB2, gS2, pB2, pS2] = f_live(act2, lbl2, sec2 * 1000, d2, tp2, bt2, t02, a2, ct2, co2, cc2, ld2, ltp2, lbt2, lt02, la2, lct2, lco2, lcc2, fb2, fr2, bb2, br2, sf2, sb2, gaps2, pend2, bprs2, last2, dBox, dLbl)
+    [gB3, gS3, pB3, pS3] = f_live(act3, lbl3, sec3 * 1000, d3, tp3, bt3, t03, a3, ct3, co3, cc3, ld3, ltp3, lbt3, lt03, la3, lct3, lco3, lcc3, fb3, fr3, bb3, br3, sf3, sb3, gaps3, pend3, bprs3, last3, dBox, dLbl)
+    [gB4, gS4, pB4, pS4] = f_live(act4, lbl4, sec4 * 1000, d4, tp4, bt4, t04, a4, ct4, co4, cc4, ld4, ltp4, lbt4, lt04, la4, lct4, lco4, lcc4, fb4, fr4, bb4, br4, sf4, sb4, gaps4, pend4, bprs4, last4, dBox, dLbl)
 
     if showDash
         tb.cell(0, 0, "TF", text_color = color.white, text_size = tbSize)
@@ -621,7 +611,7 @@ if msState.bosBrL.size() > 200
 // Berjalan di TF chart yang sedang dibuka saja. Blok ini berdiri sendiri, tidak mengubah FVG / BPR / MSS / BOS.
 // Gambar OB dihapus & digambar ulang lewat array sendiri (bukan box.all / line.all) supaya FVG/BPR/MSS tidak ikut terhapus.
 //-----------------------------------------------------------------------------
-obShow       = input.bool(true, "Show Chart TF Order Blocks", group = "Order Blocks", tooltip = "Order block dari TF chart yang sedang dibuka (tanpa label). Order block multi timeframe diatur di slot OB TF 1-4.")
+obShow       = input.bool(false, "Show Chart TF Order Blocks", group = "Order Blocks", tooltip = "Order block dari TF chart yang sedang dibuka (tanpa label). Order block multi timeframe diatur di slot OB TF 1-4.")
 obLength     = input.int(10, "Swing Lookback", minval = 3, group = "Order Blocks")
 obShowBull   = input.int(3, "Show Last Bullish OB", minval = 0, group = "Order Blocks")
 obShowBear   = input.int(3, "Show Last Bearish OB", minval = 0, group = "Order Blocks")
@@ -634,14 +624,14 @@ obBearBrkCss = input.color(color.new(#0097a7, 80), "Bearish Break", inline = "ob
 obShowLbl    = input.bool(false, "Show Historical Polarity Changes", group = "Order Blocks")
 
 // Slot TF untuk Order Block multi timeframe (setting lain memakai grup "Order Blocks" di atas)
-obOn1 = input.bool(false, "Enable", inline = "obtf1", group = "OB TF 1")
-obTf1 = input.timeframe("240", "", inline = "obtf1", group = "OB TF 1")
+obOn1 = input.bool(true, "Enable", inline = "obtf1", group = "OB TF 1")
+obTf1 = input.timeframe("60", "", inline = "obtf1", group = "OB TF 1")
 obOn2 = input.bool(true, "Enable", inline = "obtf2", group = "OB TF 2")
-obTf2 = input.timeframe("60", "", inline = "obtf2", group = "OB TF 2")
+obTf2 = input.timeframe("30", "", inline = "obtf2", group = "OB TF 2")
 obOn3 = input.bool(true, "Enable", inline = "obtf3", group = "OB TF 3")
-obTf3 = input.timeframe("30", "", inline = "obtf3", group = "OB TF 3")
+obTf3 = input.timeframe("15", "", inline = "obtf3", group = "OB TF 3")
 obOn4 = input.bool(true, "Enable", inline = "obtf4", group = "OB TF 4")
-obTf4 = input.timeframe("15", "", inline = "obtf4", group = "OB TF 4")
+obTf4 = input.timeframe("5", "", inline = "obtf4", group = "OB TF 4")
 
 type ObBlock
     float top = na
@@ -654,12 +644,16 @@ type ObSwing
     float y = na
     int   x = na
     bool  crossed = false
+    // candle ekstrem sejak swing ini (calon order block), diperbarui per candle
+    float ext = na
+    float opp = na
+    int   loc = na
 
 var obBoxes = array.new<box>(0)
 var obLines = array.new<line>(0)
 var obLabels = array.new<label>(0)
 
-f_obSwings(len) =>
+f_obSwings(len, mx, mn) =>
     var os = 0
     var ObSwing sTop = ObSwing.new(na, na)
     var ObSwing sBtm = ObSwing.new(na, na)
@@ -671,9 +665,19 @@ f_obSwings(len) =>
 
     if os == 0 and os[1] != 0
         sTop := ObSwing.new(high[len], bar_index[len])
+        for i = len - 1 to 1
+            if na(sTop.ext) or mn[i] < sTop.ext
+                sTop.ext := mn[i]
+                sTop.opp := mx[i]
+                sTop.loc := time[i]
 
     if os == 1 and os[1] != 1
         sBtm := ObSwing.new(low[len], bar_index[len])
+        for i = len - 1 to 1
+            if na(sBtm.ext) or mx[i] > sBtm.ext
+                sBtm.ext := mx[i]
+                sBtm.opp := mn[i]
+                sBtm.loc := time[i]
 
     [sTop, sBtm]
 
@@ -690,30 +694,20 @@ f_obDisplay(ObBlock id, css, brkCss) =>
         obLines.push(line.new(id.loc, id.top, time, id.top, xloc.bar_time, extend.right, f_solid(css)))
         obLines.push(line.new(id.loc, id.btm, time, id.btm, xloc.bar_time, extend.right, f_solid(css)))
 
-obN = bar_index
-[obTop, obBtm] = f_obSwings(obLength)
 obMax = obUseBody ? math.max(close, open) : high
 obMin = obUseBody ? math.min(close, open) : low
+[obTop, obBtm] = f_obSwings(obLength, obMax, obMin)
 
 // Bullish OB
 var bullishOb = array.new<ObBlock>(0)
 obBullBrkConf = 0
 
-if close > obTop.y and not obTop.crossed
+if obShow and close > obTop.y and not obTop.crossed
     obTop.crossed := true
 
-    minima = obMax[1]
-    maxima = obMin[1]
-    loc = time[1]
+    bullishOb.unshift(ObBlock.new(obTop.opp, obTop.ext, obTop.loc))
 
-    for i = 1 to (obN - obTop.x) - 1
-        minima := math.min(obMin[i], minima)
-        maxima := minima == obMin[i] ? obMax[i] : maxima
-        loc := minima == obMin[i] ? time[i] : loc
-
-    bullishOb.unshift(ObBlock.new(maxima, minima, loc))
-
-if bullishOb.size() > 0
+if obShow and bullishOb.size() > 0
     for i = bullishOb.size() - 1 to 0
         element = bullishOb.get(i)
 
@@ -734,21 +728,12 @@ if obBullBrkConf > obBullBrkConf[1] and obShowLbl and obShow and obShowBrk
 var bearishOb = array.new<ObBlock>(0)
 obBearBrkConf = 0
 
-if close < obBtm.y and not obBtm.crossed
+if obShow and close < obBtm.y and not obBtm.crossed
     obBtm.crossed := true
 
-    minima = obMin[1]
-    maxima = obMax[1]
-    loc = time[1]
+    bearishOb.unshift(ObBlock.new(obBtm.ext, obBtm.opp, obBtm.loc))
 
-    for i = 1 to (obN - obBtm.x) - 1
-        maxima := math.max(obMax[i], maxima)
-        minima := maxima == obMax[i] ? obMin[i] : minima
-        loc := maxima == obMax[i] ? time[i] : loc
-
-    bearishOb.unshift(ObBlock.new(maxima, minima, loc))
-
-if bearishOb.size() > 0
+if obShow and bearishOb.size() > 0
     for i = bearishOb.size() - 1 to 0
         element = bearishOb.get(i)
 
@@ -765,99 +750,142 @@ if bearishOb.size() > 0
 if obBearBrkConf > obBearBrkConf[1] and obShowLbl and obShow and obShowBrk
     label.new(obBtm.x, obBtm.y, "▲", color = na, textcolor = f_solid(obBullCss), style = label.style_label_up, size = size.tiny)
 
+// Perbarui candle ekstrem sejak swing (dipakai candle berikutnya)
+if obShow and not obTop.crossed and obMin < obTop.ext
+    obTop.ext := obMin
+    obTop.opp := obMax
+    obTop.loc := time
+if obShow and not obBtm.crossed and obMax > obBtm.ext
+    obBtm.ext := obMax
+    obBtm.opp := obMin
+    obBtm.loc := time
+
 //-----------------------------------------------------------------------------
 // Order Blocks multi timeframe
 // Algoritma LuxAlgo yang sama dijalankan di data TF slot (request.security), hasilnya = seperti membuka chart TF itu.
 // Lookahead off: candle TF slot yang sedang berjalan ikut dihitung (realtime).
 // Output per sisi: array datar [top, btm, loc, breaker(1/0), break_loc, ...] untuk OB yang akan ditampilkan.
 //-----------------------------------------------------------------------------
-f_obMtf(len, useBody, nBull, nBear, showBrk) =>
+f_obPack(array<ObBlock> arr, int nShow) =>
+    out = array.new_float(0)
+    if arr.size() > 0 and nShow > 0
+        for i = 0 to math.min(nShow, arr.size()) - 1
+            el = arr.get(i)
+            out.push(el.top)
+            out.push(el.btm)
+            out.push(el.loc)
+            out.push(el.breaker ? 1 : 0)
+            out.push(el.breaker ? el.break_loc : 0)
+    out
+
+// Hemat waktu hitung (hasil tetap sama):
+//  - daftar OB hanya diperiksa kalau harga melewati batas terdekat atau ada OB baru, bukan di setiap candle
+//  - kalau breaker tidak ditampilkan, OB yang sudah ditembus langsung dibuang
+//  - slot yang tidak aktif tidak menghitung apa-apa
+//  - candle ekstrem sejak swing dicatat berjalan, jadi tidak ada referensi histori jauh (mn[i]) yang memaksa
+//    TradingView memperbesar buffer dan mengulang seluruh perhitungan dari awal
+f_obMtf(act, len, useBody, nBull, nBear, showBrk) =>
     var os = 0
     var ObSwing sTop = ObSwing.new(na, na)
     var ObSwing sBtm = ObSwing.new(na, na)
     var bullArr = array.new<ObBlock>(0)
     var bearArr = array.new<ObBlock>(0)
+    var outBull = array.new_float(0)
+    var outBear = array.new_float(0)
+    var float bullBtm = na
+    var float bullTop = na
+    var float bearTop = na
+    var float bearBtm = na
 
     upper = ta.highest(len)
     lower = ta.lowest(len)
     os := high[len] > upper ? 0 : low[len] < lower ? 1 : os
-    if os == 0 and os[1] != 0
-        sTop := ObSwing.new(high[len], bar_index[len])
-    if os == 1 and os[1] != 1
-        sBtm := ObSwing.new(low[len], bar_index[len])
-
+    osPrev = os[1]
     mx = useBody ? math.max(close, open) : high
     mn = useBody ? math.min(close, open) : low
+    bodyHi = math.max(close, open)
+    bodyLo = math.min(close, open)
 
-    if close > sTop.y and not sTop.crossed
-        sTop.crossed := true
-        minima = mx[1]
-        maxima = mn[1]
-        loc = time[1]
-        for i = 1 to (bar_index - sTop.x) - 1
-            minima := math.min(mn[i], minima)
-            maxima := minima == mn[i] ? mx[i] : maxima
-            loc := minima == mn[i] ? time[i] : loc
-        bullArr.unshift(ObBlock.new(maxima, minima, loc))
+    if act
+        if os == 0 and osPrev != 0
+            sTop := ObSwing.new(high[len], bar_index[len])
+            for i = len - 1 to 1
+                if na(sTop.ext) or mn[i] < sTop.ext
+                    sTop.ext := mn[i]
+                    sTop.opp := mx[i]
+                    sTop.loc := time[i]
+        if os == 1 and osPrev != 1
+            sBtm := ObSwing.new(low[len], bar_index[len])
+            for i = len - 1 to 1
+                if na(sBtm.ext) or mx[i] > sBtm.ext
+                    sBtm.ext := mx[i]
+                    sBtm.opp := mn[i]
+                    sBtm.loc := time[i]
 
-    if bullArr.size() > 0
-        for i = bullArr.size() - 1 to 0
-            el = bullArr.get(i)
-            if not el.breaker
-                if math.min(close, open) < el.btm
-                    el.breaker := true
-                    el.break_loc := time
-            else if close > el.top
-                bullArr.remove(i)
+        bool chkBull = bodyLo < bullBtm or close > bullTop
+        if close > sTop.y and not sTop.crossed
+            sTop.crossed := true
+            bullArr.unshift(ObBlock.new(sTop.opp, sTop.ext, sTop.loc))
+            chkBull := true
 
-    if close < sBtm.y and not sBtm.crossed
-        sBtm.crossed := true
-        minima = mn[1]
-        maxima = mx[1]
-        loc = time[1]
-        for i = 1 to (bar_index - sBtm.x) - 1
-            maxima := math.max(mx[i], maxima)
-            minima := maxima == mx[i] ? mn[i] : minima
-            loc := maxima == mx[i] ? time[i] : loc
-        bearArr.unshift(ObBlock.new(maxima, minima, loc))
+        if chkBull
+            bullBtm := na
+            bullTop := na
+            if bullArr.size() > 0
+                for i = bullArr.size() - 1 to 0
+                    el = bullArr.get(i)
+                    bool del = false
+                    if not el.breaker
+                        if bodyLo < el.btm
+                            el.breaker := true
+                            el.break_loc := time
+                            del := not showBrk
+                    else
+                        del := close > el.top
+                    if del
+                        bullArr.remove(i)
+                    else if el.breaker
+                        bullTop := na(bullTop) ? el.top : math.min(bullTop, el.top)
+                    else
+                        bullBtm := na(bullBtm) ? el.btm : math.max(bullBtm, el.btm)
+            outBull := f_obPack(bullArr, nBull)
 
-    if bearArr.size() > 0
-        for i = bearArr.size() - 1 to 0
-            el = bearArr.get(i)
-            if not el.breaker
-                if math.max(close, open) > el.top
-                    el.breaker := true
-                    el.break_loc := time
-            else if close < el.btm
-                bearArr.remove(i)
+        bool chkBear = bodyHi > bearTop or close < bearBtm
+        if close < sBtm.y and not sBtm.crossed
+            sBtm.crossed := true
+            bearArr.unshift(ObBlock.new(sBtm.ext, sBtm.opp, sBtm.loc))
+            chkBear := true
 
-    // Pilih OB yang ditampilkan (sama dengan aturan tampilan OB TF chart)
-    outBull = array.new_float(0)
-    outBear = array.new_float(0)
-    if bullArr.size() > 0 and nBull > 0
-        int cnt = 0
-        for i = 0 to bullArr.size() - 1
-            el = bullArr.get(i)
-            take = showBrk ? i <= nBull - 1 : (not el.breaker and cnt < nBull)
-            if take
-                cnt += 1
-                outBull.push(el.top)
-                outBull.push(el.btm)
-                outBull.push(el.loc)
-                outBull.push(el.breaker ? 1 : 0)
-                outBull.push(el.breaker ? el.break_loc : 0)
-    if bearArr.size() > 0 and nBear > 0
-        int cnt2 = 0
-        for i = 0 to bearArr.size() - 1
-            el = bearArr.get(i)
-            take = showBrk ? i <= nBear - 1 : (not el.breaker and cnt2 < nBear)
-            if take
-                cnt2 += 1
-                outBear.push(el.top)
-                outBear.push(el.btm)
-                outBear.push(el.loc)
-                outBear.push(el.breaker ? 1 : 0)
-                outBear.push(el.breaker ? el.break_loc : 0)
+        if chkBear
+            bearTop := na
+            bearBtm := na
+            if bearArr.size() > 0
+                for i = bearArr.size() - 1 to 0
+                    el = bearArr.get(i)
+                    bool del = false
+                    if not el.breaker
+                        if bodyHi > el.top
+                            el.breaker := true
+                            el.break_loc := time
+                            del := not showBrk
+                    else
+                        del := close < el.btm
+                    if del
+                        bearArr.remove(i)
+                    else if el.breaker
+                        bearBtm := na(bearBtm) ? el.btm : math.max(bearBtm, el.btm)
+                    else
+                        bearTop := na(bearTop) ? el.top : math.min(bearTop, el.top)
+            outBear := f_obPack(bearArr, nBear)
+
+        if not sTop.crossed and mn < sTop.ext
+            sTop.ext := mn
+            sTop.opp := mx
+            sTop.loc := time
+        if not sBtm.crossed and mx > sBtm.ext
+            sBtm.ext := mx
+            sBtm.opp := mn
+            sBtm.loc := time
     [outBull, outBear]
 
 f_obDrawMtf(float[] arr, css, brkCss, tfTxt) =>
@@ -890,10 +918,10 @@ obTf2e = obAct2 ? obTf2 : timeframe.period
 obTf3e = obAct3 ? obTf3 : timeframe.period
 obTf4e = obAct4 ? obTf4 : timeframe.period
 
-[obBu1, obBe1] = request.security(syminfo.tickerid, obTf1e, f_obMtf(obLength, obUseBody, obShowBull, obShowBear, obShowBrk))
-[obBu2, obBe2] = request.security(syminfo.tickerid, obTf2e, f_obMtf(obLength, obUseBody, obShowBull, obShowBear, obShowBrk))
-[obBu3, obBe3] = request.security(syminfo.tickerid, obTf3e, f_obMtf(obLength, obUseBody, obShowBull, obShowBear, obShowBrk))
-[obBu4, obBe4] = request.security(syminfo.tickerid, obTf4e, f_obMtf(obLength, obUseBody, obShowBull, obShowBear, obShowBrk))
+[obBu1, obBe1] = request.security(syminfo.tickerid, obTf1e, f_obMtf(obAct1, obLength, obUseBody, obShowBull, obShowBear, obShowBrk), calc_bars_count = obAct1 ? maxHist : 10)
+[obBu2, obBe2] = request.security(syminfo.tickerid, obTf2e, f_obMtf(obAct2, obLength, obUseBody, obShowBull, obShowBear, obShowBrk), calc_bars_count = obAct2 ? maxHist : 10)
+[obBu3, obBe3] = request.security(syminfo.tickerid, obTf3e, f_obMtf(obAct3, obLength, obUseBody, obShowBull, obShowBear, obShowBrk), calc_bars_count = obAct3 ? maxHist : 10)
+[obBu4, obBe4] = request.security(syminfo.tickerid, obTf4e, f_obMtf(obAct4, obLength, obUseBody, obShowBull, obShowBear, obShowBrk), calc_bars_count = obAct4 ? maxHist : 10)
 
 if barstate.islast
     for lb in obLabels
