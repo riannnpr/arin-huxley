@@ -54,9 +54,9 @@ ICT Concepts points of interest from several timeframes on one chart — no swit
 This indicator builds on open-source work by **LuxAlgo**, used under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/):
 
-- [Fair Value Gap [LuxAlgo]](https://www.tradingview.com/scripts/luxalgo/) — FVG detection & visuals
-- [ICT Concepts [LuxAlgo]](https://www.tradingview.com/scripts/luxalgo/) — MSS / BOS
-- [Order Blocks & Breaker Blocks [LuxAlgo]](https://www.tradingview.com/scripts/luxalgo/) — order blocks
+- [Fair Value Gap [LuxAlgo]](https://www.tradingview.com/script/jWY4Uiez-Fair-Value-Gap-LuxAlgo/) — FVG detection & visuals
+- [ICT Concepts [LuxAlgo]](https://www.tradingview.com/script/ib4uqBJx-ICT-Concepts-LuxAlgo/) — MSS / BOS
+- [Order Blocks & Breaker Blocks [LuxAlgo]](https://www.tradingview.com/script/piIbWMpY-Order-Blocks-Breaker-Blocks-LuxAlgo/) — order blocks
 
 Multi-timeframe approach inspired by the **MTF FVG** script by **SpaceManBTC**.
 
