@@ -1,22 +1,30 @@
-// This work is licensed under CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/ lalu // © LuxAlgo (original) · modified by riannnpr
+// This work is licensed under Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
+// https://creativecommons.org/licenses/by-nc-sa/4.0/
+// (c) LuxAlgo (original scripts), modified by ryanpradiatma
+//
+// Arin Huxley: multi-timeframe Fair Value Gaps, Balanced Price Ranges, Order Blocks and MSS / BOS.
+// Derivative work based on these open-source scripts by LuxAlgo:
+//   - "Fair Value Gap [LuxAlgo]"
+//   - "ICT Concepts [LuxAlgo]" (MSS / BOS)
+//   - "Order Blocks & Breaker Blocks [LuxAlgo]"
 
-//@version=5
-indicator("Arin Huxley", "Arin Huxley", overlay = true, max_boxes_count = 500, max_labels_count = 500, max_lines_count = 500, calc_bars_count = 5000)
+//@version=6
+indicator("Arin Huxley", "Arin Huxley", overlay = true, max_boxes_count = 500, max_labels_count = 500, max_lines_count = 500, calc_bars_count = 5000, dynamic_requests = false)
 
 //-----------------------------------------------------------------------------
 // Settings
 //-----------------------------------------------------------------------------
-fvgMinAtr  = input.float(0.0, "Min FVG Size (x ATR)", minval = 0, step = 0.05, group = "General", tooltip = "FVG yang lebih kecil dari ATR(14) TF-nya x nilai ini diabaikan. 0 = semua FVG.")
-bprMinAtr  = input.float(0.0, "Min BPR Size (x ATR)", minval = 0, step = 0.05, group = "General", tooltip = "Irisan BPR yang lebih kecil dari ATR(14) TF-nya x nilai ini diabaikan.")
-bprDirMode = input.string("Newer FVG", "BPR Direction Follows", options = ["Newer FVG", "Older FVG"], group = "General", tooltip = "Arah BPR mengikuti FVG yang terbentuk belakangan (default) atau FVG yang lebih lama.")
+fvgMinAtr  = input.float(0.0, "Min FVG Size (x ATR)", minval = 0, step = 0.05, group = "General", tooltip = "FVGs smaller than ATR(14) of their timeframe x this value are ignored. 0 = all FVGs.")
+bprMinAtr  = input.float(0.0, "Min BPR Size (x ATR)", minval = 0, step = 0.05, group = "General", tooltip = "BPR overlaps smaller than ATR(14) of their timeframe x this value are ignored.")
+bprDirMode = input.string("Newer FVG", "BPR Direction Follows", options = ["Newer FVG", "Older FVG"], group = "General", tooltip = "The BPR direction follows the more recent FVG (default) or the older FVG.")
 maxFvg     = input.int(15, "Max Active FVG per TF", minval = 1, maxval = 50, group = "General")
 maxBpr     = input.int(15, "Max BPR per TF", minval = 1, maxval = 50, group = "General")
-maxHist    = input.int(5000, "Max Candle History per TF", minval = 500, maxval = 20000, step = 500, group = "General", tooltip = "Jumlah candle terakhir yang dihitung di tiap TF slot (FVG, BPR, Order Block). Turunkan kalau TradingView masih menampilkan pesan batas waktu kalkulasi.")
+maxHist    = input.int(5000, "Max Candle History per TF", minval = 500, maxval = 20000, step = 500, group = "General", tooltip = "Number of most recent candles calculated on each slot timeframe (FVG, BPR, Order Block). Lower this value if TradingView reports that the calculation time limit was exceeded.")
 showLabels = input.bool(true, "Show TF Labels", group = "General")
-lblCss     = input.color(#fff59d, "TF Label Color", group = "General", tooltip = "Satu warna teks label TF (FVG & BPR) untuk semua timeframe.")
+lblCss     = input.color(#fff59d, "TF Label Color", group = "General", tooltip = "One text color for the zone labels (FVG, BPR, OB) of all timeframes.")
 lblSizeIn  = input.string("Normal", "TF Label Size", options = ["Tiny", "Small", "Normal", "Large", "Huge"], group = "General")
 lblSize    = lblSizeIn == "Tiny" ? size.tiny : lblSizeIn == "Small" ? size.small : lblSizeIn == "Normal" ? size.normal : lblSizeIn == "Large" ? size.large : size.huge
-keepMitBpr = input.bool(false, "Keep Mitigated BPR (faded)", group = "General", tooltip = "Kalau aktif, BPR yang sudah ditembus tetap tampil samar dan berhenti memanjang.")
+keepMitBpr = input.bool(false, "Keep Mitigated BPR (faded)", group = "General", tooltip = "When enabled, mitigated BPRs stay on the chart in a faded color and stop extending.")
 mitBprCss  = input.color(color.new(color.gray, 88), "Mitigated BPR Color", group = "General")
 
 showDash = input.bool(false, "Show Dashboard", group = "Dashboard")
@@ -64,7 +72,7 @@ bb4 = input.color(color.new(#0c3299, 65), "Bull BPR", group = "TF 4")
 br4 = input.color(color.new(#e65100, 65), "Bear BPR", group = "TF 4")
 
 //-----------------------------------------------------------------------------
-// UDTs (state murni, tanpa objek gambar; semua gambar dibangun ulang di bar terakhir)
+// UDTs (pure state, no drawing objects; every drawing is rebuilt on the last bar)
 //-----------------------------------------------------------------------------
 type Gap
     float top
@@ -73,7 +81,7 @@ type Gap
     int   t0
     int   mt  = 0
     bool  hid = false
-    // candle TF slot sesudah FVG terbentuk yang body-nya menyentuh zona (waktu, body atas, body bawah)
+    // slot TF candles after the FVG formed whose body touched the zone (time, body high, body low)
     array<int>   ts
     array<float> hs
     array<float> ls
@@ -108,7 +116,7 @@ f_cntB(arr, side) =>
             c += 1
     c
 
-// Deteksi FVG di TF target dari candle yang SUDAH close (offset [1] + lookahead_on = tidak repaint)
+// FVG detection on the target TF using CLOSED candles only ([1] offset + lookahead_on = non-repainting)
 f_detect() =>
     bull = low > high[2] and close[1] > high[2]
     bear = high < low[2] and close[1] < low[2]
@@ -119,7 +127,7 @@ f_detect() =>
     a    = ta.atr(14)
     [d[1], tp[1], bt[1], t0[1], a[1], time[1], open[1], close[1]]
 
-// Deteksi FVG memakai candle TF target yang SEDANG berjalan (realtime, lookahead off)
+// FVG detection using the target TF candle that is STILL FORMING (realtime, lookahead off)
 f_detect0() =>
     bull = low > high[2] and close[1] > high[2]
     bear = high < low[2] and close[1] < low[2]
@@ -128,8 +136,8 @@ f_detect0() =>
     bt   = bull ? high[2] : bear ? high : na
     [d, tp, bt, time[2], ta.atr(14), time, open, close]
 
-// Full body: body candle (open & close) sama-sama di luar zona, yaitu menutup seluruh tinggi zona
-// atau seluruhnya berada di sisi jauh zona (di atas bearish zone / di bawah bullish zone)
+// Full body: the candle body (open and close) either spans the whole height of the zone
+// or sits entirely on its far side (above a bearish zone / below a bullish zone)
 f_fb(dir, zTop, zBot, o, c) =>
     hi = math.max(o, c)
     lo = math.min(o, c)
@@ -137,9 +145,9 @@ f_fb(dir, zTop, zBot, o, c) =>
     beyond = dir == -1 ? lo > zTop : hi < zBot
     spans or beyond
 
-// Apakah area calon BPR (oT..oB) sudah termitigasi full body oleh candle TF slot
-// setelah FVG lama terbentuk dan sebelum candle pertama FVG baru (tTo)?
-// Cukup memeriksa candle yang pernah menyentuh FVG lama itu (dicatat di f_step), bukan seluruh histori.
+// Was the candidate BPR area (oT..oB) already mitigated by the full body of a slot TF candle
+// after the older FVG formed and before the first candle of the new FVG (tTo)?
+// Only candles that touched the older FVG (recorded in f_step) are checked, not the whole history.
 f_oMit(Gap g, float oT, float oB, int tTo) =>
     bool m = false
     int n = g.ts.size()
@@ -152,8 +160,8 @@ f_oMit(Gap g, float oT, float oB, int tTo) =>
                 break
     m
 
-// Satu langkah state untuk satu candle TF slot (candle ct): mitigasi full body -> FVG baru -> BPR.
-// Hanya mengubah state (array), tidak menggambar. rec = catat sentuhan zona (dimatikan saat simulasi realtime).
+// One state step for one slot TF candle (candle ct): full-body mitigation -> new FVG -> BPR.
+// Changes state (arrays) only, draws nothing. rec = record zone touches (off during the realtime simulation).
 f_step(act, d, tp, bt, t0, atrV, ct, co, cc, secMs, gaps, pend, bprs, last, rec) =>
     bool nBullBpr = false
     bool nBearBpr = false
@@ -199,7 +207,7 @@ f_step(act, d, tp, bt, t0, atrV, ct, co, cc, secMs, gaps, pend, bprs, last, rec)
             if (tp - bt) > nz(atrV) * fvgMinAtr
                 int nForm = 0
 
-                // a) Semua FVG lawan yang masih berlaku (tampil maupun tersembunyi) dan overlap -> satu BPR per pasangan.
+                // a) Every opposite FVG that is still valid (visible or hidden) and overlaps -> one BPR per pair.
                 if gaps.size() > 0
                     for i = gaps.size() - 1 to 0
                         og = gaps.get(i)
@@ -216,7 +224,7 @@ f_step(act, d, tp, bt, t0, atrV, ct, co, cc, secMs, gaps, pend, bprs, last, rec)
                                 else
                                     nBearBpr := true
 
-                // b) FVG lawan yang baru termitigasi full body oleh candle pembentuk FVG baru ini (mt >= t0)
+                // b) Opposite FVGs just mitigated by the candles that formed this new FVG (mt >= t0)
                 if pend.size() > 0
                     for j = pend.size() - 1 to 0
                         pg = pend.get(j)
@@ -237,7 +245,7 @@ f_step(act, d, tp, bt, t0, atrV, ct, co, cc, secMs, gaps, pend, bprs, last, rec)
                 while bprs.size() > maxBpr
                     bprs.shift()
 
-                // nForm == 0: FVG biasa (tampil). Sudah jadi BPR: disimpan tersembunyi supaya bisa berpasangan lagi.
+                // nForm == 0: regular FVG (visible). Already part of a BPR: kept hidden so it can pair again.
                 gaps.push(Gap.new(tp, bt, dd, t0, 0, nForm > 0, array.new<int>(0), array.new<float>(0), array.new<float>(0)))
                 if nForm == 0
                     if dd == 1
@@ -250,9 +258,9 @@ f_step(act, d, tp, bt, t0, atrV, ct, co, cc, secMs, gaps, pend, bprs, last, rec)
 
     [nBullBpr, nBearBpr, nBullGap, nBearGap]
 
-// Menggambar state (FVG tampil + BPR) satu slot
+// Draws the state (visible FVGs + BPRs) of one slot
 f_draw(gaps, bprs, tfTxt, cFb, cFr, cBb, cBr, showF, showB, dBox, dLbl) =>
-    // showF / showB hanya mengatur tampilan; logika FVG -> BPR tetap berjalan
+    // showF / showB only control visibility; the FVG -> BPR logic keeps running
     if showF and gaps.size() > 0
         for g in gaps
             if not g.hid
@@ -271,8 +279,8 @@ f_draw(gaps, bprs, tfTxt, cFb, cFr, cBb, cBr, showF, showB, dBox, dLbl) =>
                     dLbl.push(label.new(b.t0, (b.top + b.bot) / 2, "BPR " + tfTxt, xloc = xloc.bar_time, style = label.style_label_left, color = color.new(color.white, 100), textcolor = lblCss, size = lblSize))
     true
 
-// REALTIME: salin state yang sudah committed, terapkan (1) candle TF slot yang baru close tapi belum committed
-// dan (2) candle TF slot yang sedang berjalan, lalu gambar hasilnya. State asli dikembalikan (rollback) sesudahnya.
+// REALTIME: copy the committed state, apply (1) the slot TF candle that just closed but is not committed yet
+// and (2) the slot TF candle still forming, then draw the result. The original state is restored afterwards.
 f_live(act, tfTxt, secMs, d, tp, bt, t0, a, ct, co, cc, ld, ltp, lbt, lt0, la, lct, lco, lcc, cFb, cFr, cBb, cBr, showF, showB, gaps, pend, bprs, last, dBox, dLbl) =>
     int cGb = 0
     int cGs = 0
@@ -331,7 +339,7 @@ var dBox = array.new<box>(0)
 var dLbl = array.new<label>(0)
 
 //-----------------------------------------------------------------------------
-// Data TF slot: candle yang sudah close (committed) + candle yang sedang berjalan (realtime)
+// Slot TF data: closed candles (committed) + the candle still forming (realtime)
 //-----------------------------------------------------------------------------
 chartSec = timeframe.in_seconds()
 sec1 = timeframe.in_seconds(tf1)
@@ -339,20 +347,20 @@ sec2 = timeframe.in_seconds(tf2)
 sec3 = timeframe.in_seconds(tf3)
 sec4 = timeframe.in_seconds(tf4)
 
-// Slot yang TF-nya lebih kecil dari TF chart otomatis dimatikan
+// Slots with a timeframe lower than the chart timeframe are disabled automatically
 act1 = on1 and sec1 >= chartSec
 act2 = on2 and sec2 >= chartSec
 act3 = on3 and sec3 >= chartSec
 act4 = on4 and sec4 >= chartSec
 
-// Slot nonaktif meminta data TF chart saja (ringan), bukan TF-nya sendiri.
-// Ini mencegah TradingView memuat data TF lebih kecil yang tidak dipakai (penyebab batas waktu kalkulasi terlampaui).
+// Inactive slots request chart timeframe data (light) instead of their own timeframe.
+// This avoids loading unused lower timeframe data, which can exceed the calculation time limit.
 tf1e = act1 ? tf1 : timeframe.period
 tf2e = act2 ? tf2 : timeframe.period
 tf3e = act3 ? tf3 : timeframe.period
 tf4e = act4 ? tf4 : timeframe.period
 
-// calc_bars_count: candle yang berjalan hanya butuh histori pendek (ATR 14), slot nonaktif hampir tidak butuh apa-apa.
+// calc_bars_count: the forming candle only needs a short history (ATR 14), inactive slots need almost none.
 [d1, tp1, bt1, t01, a1, ct1, co1, cc1] = request.security(syminfo.tickerid, tf1e, f_detect(), lookahead = barmerge.lookahead_on, calc_bars_count = act1 ? maxHist : 10)
 [d2, tp2, bt2, t02, a2, ct2, co2, cc2] = request.security(syminfo.tickerid, tf2e, f_detect(), lookahead = barmerge.lookahead_on, calc_bars_count = act2 ? maxHist : 10)
 [d3, tp3, bt3, t03, a3, ct3, co3, cc3] = request.security(syminfo.tickerid, tf3e, f_detect(), lookahead = barmerge.lookahead_on, calc_bars_count = act3 ? maxHist : 10)
@@ -367,14 +375,14 @@ lbl2 = f_tfLbl(sec2)
 lbl3 = f_tfLbl(sec3)
 lbl4 = f_tfLbl(sec4)
 
-// Commit state hanya saat candle chart close (sekali per candle) -> state final sama di semua TF chart
+// State is committed only when the chart candle closes (once per candle) -> same final state on every chart TF
 [bBpr1, sBpr1, bGap1, sGap1] = f_step(act1 and barstate.isconfirmed, d1, tp1, bt1, t01, a1, ct1, co1, cc1, sec1 * 1000, gaps1, pend1, bprs1, last1, true)
 [bBpr2, sBpr2, bGap2, sGap2] = f_step(act2 and barstate.isconfirmed, d2, tp2, bt2, t02, a2, ct2, co2, cc2, sec2 * 1000, gaps2, pend2, bprs2, last2, true)
 [bBpr3, sBpr3, bGap3, sGap3] = f_step(act3 and barstate.isconfirmed, d3, tp3, bt3, t03, a3, ct3, co3, cc3, sec3 * 1000, gaps3, pend3, bprs3, last3, true)
 [bBpr4, sBpr4, bGap4, sGap4] = f_step(act4 and barstate.isconfirmed, d4, tp4, bt4, t04, a4, ct4, co4, cc4, sec4 * 1000, gaps4, pend4, bprs4, last4, true)
 
 //-----------------------------------------------------------------------------
-// Gambar + Dashboard (dibangun ulang tiap tick di bar terakhir => realtime)
+// Drawings + dashboard (rebuilt on every tick of the last bar => realtime)
 //-----------------------------------------------------------------------------
 tbPos = dashLoc == "Bottom Left" ? position.bottom_left : dashLoc == "Top Right" ? position.top_right : position.bottom_right
 tbSize = dashSize == "Tiny" ? size.tiny : dashSize == "Small" ? size.small : size.normal
@@ -426,19 +434,19 @@ anyBearBpr = sBpr1 or sBpr2 or sBpr3 or sBpr4
 anyBullGap = bGap1 or bGap2 or bGap3 or bGap4
 anyBearGap = sGap1 or sGap2 or sGap3 or sGap4
 
-alertcondition(anyBullBpr, "Bullish BPR", "Bullish BPR terbentuk")
-alertcondition(anyBearBpr, "Bearish BPR", "Bearish BPR terbentuk")
-alertcondition(anyBullGap, "Bullish FVG", "Bullish FVG terdeteksi")
-alertcondition(anyBearGap, "Bearish FVG", "Bearish FVG terdeteksi")
+alertcondition(anyBullBpr, "Bullish BPR", "Bullish BPR formed")
+alertcondition(anyBearBpr, "Bearish BPR", "Bearish BPR formed")
+alertcondition(anyBullGap, "Bullish FVG", "Bullish FVG detected")
+alertcondition(anyBearGap, "Bearish FVG", "Bearish FVG detected")
 
 //-----------------------------------------------------------------------------
 // MSS / BOS
-// Deteksi meniru "ICT Concepts [LuxAlgo]" (CC BY-NC-SA 4.0, (c) LuxAlgo): hanya MSS dan BOS.
-// Berjalan di TF chart yang sedang dibuka saja (tidak multi timeframe).
-// Blok ini berdiri sendiri dan tidak mempengaruhi logika FVG / BPR di atas.
+// Detection based on "ICT Concepts [LuxAlgo]" (CC BY-NC-SA 4.0, (c) LuxAlgo): MSS and BOS only.
+// Runs on the chart timeframe only (not multi-timeframe).
+// This block is independent and does not affect the FVG / BPR logic above.
 //-----------------------------------------------------------------------------
 msShow = input.bool(true, "Show MSS / BOS", group = "Market Structure (MSS / BOS)")
-msMode = input.string("Historical", "Mode", options = ["Present", "Historical"], group = "Market Structure (MSS / BOS)", tooltip = "Present: hanya struktur terbaru yang tampil. Historical: semua struktur tetap tampil.")
+msMode = input.string("Historical", "Mode", options = ["Present", "Historical"], group = "Market Structure (MSS / BOS)", tooltip = "Present: only the latest structure is shown. Historical: all structures stay on the chart.")
 msLen  = input.int(5, "Length", minval = 3, maxval = 10, group = "Market Structure (MSS / BOS)")
 msMSS  = input.bool(true, "Show MSS", group = "Market Structure (MSS / BOS)")
 cMsBl  = input.color(color.new(#0097a7, 0), "MSS Bullish", group = "Market Structure (MSS / BOS)")
@@ -464,7 +472,7 @@ type MsState
     array<label> bosBlT
     array<label> bosBrT
 
-var msZZ = MsZZ.new(array.new<int>(50, 0), array.new<int>(50, 0), array.new<float>(50, na), array.new<bool>(50, na))
+var msZZ = MsZZ.new(array.new<int>(50, 0), array.new<int>(50, 0), array.new<float>(50, na), array.new<bool>(50, false))
 
 var msState = MsState.new(0, array.new<line>(), array.new<line>(), array.new<line>(), array.new<line>(), array.new<label>(), array.new<label>(), array.new<label>(), array.new<label>())
 
@@ -605,25 +613,25 @@ if msState.bosBrL.size() > 200
 
 //-----------------------------------------------------------------------------
 // Order Blocks & Breaker Blocks
-// Deteksi persis seperti "Order Blocks & Breaker Blocks [LuxAlgo]" (CC BY-NC-SA 4.0, (c) LuxAlgo).
-// Tambahan: opsi "Show Breaker Blocks". Kalau dimatikan, OB yang sudah ditembus (jadi breaker) tidak ditampilkan,
-// dan yang tampil hanya N order block terakhir yang masih aktif.
-// Berjalan di TF chart yang sedang dibuka saja. Blok ini berdiri sendiri, tidak mengubah FVG / BPR / MSS / BOS.
-// Gambar OB dihapus & digambar ulang lewat array sendiri (bukan box.all / line.all) supaya FVG/BPR/MSS tidak ikut terhapus.
+// Detection based on "Order Blocks & Breaker Blocks [LuxAlgo]" (CC BY-NC-SA 4.0, (c) LuxAlgo).
+// Added: the "Show Breaker Blocks" option. When off, broken order blocks (breakers) are hidden
+// and only the last N order blocks that are still active are shown.
+// Runs on the chart timeframe only. This block is independent of FVG / BPR / MSS / BOS.
+// Order block drawings are tracked in their own arrays (not box.all / line.all) so other drawings are not deleted.
 //-----------------------------------------------------------------------------
-obShow       = input.bool(false, "Show Chart TF Order Blocks", group = "Order Blocks", tooltip = "Order block dari TF chart yang sedang dibuka (tanpa label). Order block multi timeframe diatur di slot OB TF 1-4.")
+obShow       = input.bool(false, "Show Chart TF Order Blocks", group = "Order Blocks", tooltip = "Order blocks of the current chart timeframe (without labels). Multi-timeframe order blocks are set in the OB TF 1-4 slots.")
 obLength     = input.int(10, "Swing Lookback", minval = 3, group = "Order Blocks")
 obShowBull   = input.int(3, "Show Last Bullish OB", minval = 0, group = "Order Blocks")
 obShowBear   = input.int(3, "Show Last Bearish OB", minval = 0, group = "Order Blocks")
 obUseBody    = input.bool(false, "Use Candle Body", group = "Order Blocks")
-obShowBrk    = input.bool(false, "Show Breaker Blocks", group = "Order Blocks", tooltip = "Matikan untuk menyembunyikan breaker block (OB yang sudah ditembus). Yang tampil hanya order block yang masih aktif.")
+obShowBrk    = input.bool(false, "Show Breaker Blocks", group = "Order Blocks", tooltip = "Turn off to hide breaker blocks (order blocks that have been broken). Only active order blocks are then shown.")
 obBullCss    = input.color(color.new(#0097a7, 80), "Bullish OB", inline = "obbull", group = "Order Blocks")
 obBullBrkCss = input.color(color.new(#b22833, 80), "Bullish Break", inline = "obbull", group = "Order Blocks")
 obBearCss    = input.color(color.new(#b22833, 80), "Bearish OB", inline = "obbear", group = "Order Blocks")
 obBearBrkCss = input.color(color.new(#0097a7, 80), "Bearish Break", inline = "obbear", group = "Order Blocks")
 obShowLbl    = input.bool(false, "Show Historical Polarity Changes", group = "Order Blocks")
 
-// Slot TF untuk Order Block multi timeframe (setting lain memakai grup "Order Blocks" di atas)
+// Timeframe slots for multi-timeframe order blocks (other settings come from the "Order Blocks" group above)
 obOn1 = input.bool(true, "Enable", inline = "obtf1", group = "OB TF 1")
 obTf1 = input.timeframe("60", "", inline = "obtf1", group = "OB TF 1")
 obOn2 = input.bool(true, "Enable", inline = "obtf2", group = "OB TF 2")
@@ -644,7 +652,7 @@ type ObSwing
     float y = na
     int   x = na
     bool  crossed = false
-    // candle ekstrem sejak swing ini (calon order block), diperbarui per candle
+    // extreme candle since this swing (order block candidate), updated on every candle
     float ext = na
     float opp = na
     int   loc = na
@@ -750,7 +758,7 @@ if obShow and bearishOb.size() > 0
 if obBearBrkConf > obBearBrkConf[1] and obShowLbl and obShow and obShowBrk
     label.new(obBtm.x, obBtm.y, "▲", color = na, textcolor = f_solid(obBullCss), style = label.style_label_up, size = size.tiny)
 
-// Perbarui candle ekstrem sejak swing (dipakai candle berikutnya)
+// Update the extreme candle since the swing (used by the next candle)
 if obShow and not obTop.crossed and obMin < obTop.ext
     obTop.ext := obMin
     obTop.opp := obMax
@@ -761,10 +769,10 @@ if obShow and not obBtm.crossed and obMax > obBtm.ext
     obBtm.loc := time
 
 //-----------------------------------------------------------------------------
-// Order Blocks multi timeframe
-// Algoritma LuxAlgo yang sama dijalankan di data TF slot (request.security), hasilnya = seperti membuka chart TF itu.
-// Lookahead off: candle TF slot yang sedang berjalan ikut dihitung (realtime).
-// Output per sisi: array datar [top, btm, loc, breaker(1/0), break_loc, ...] untuk OB yang akan ditampilkan.
+// Multi-timeframe order blocks
+// The same algorithm runs on the slot TF data (request.security), so the result matches a chart of that timeframe.
+// Lookahead off: the slot TF candle still forming is included (realtime).
+// Output per side: flat array [top, btm, loc, breaker(1/0), break_loc, ...] of the order blocks to display.
 //-----------------------------------------------------------------------------
 f_obPack(array<ObBlock> arr, int nShow) =>
     out = array.new_float(0)
@@ -778,12 +786,12 @@ f_obPack(array<ObBlock> arr, int nShow) =>
             out.push(el.breaker ? el.break_loc : 0)
     out
 
-// Hemat waktu hitung (hasil tetap sama):
-//  - daftar OB hanya diperiksa kalau harga melewati batas terdekat atau ada OB baru, bukan di setiap candle
-//  - kalau breaker tidak ditampilkan, OB yang sudah ditembus langsung dibuang
-//  - slot yang tidak aktif tidak menghitung apa-apa
-//  - candle ekstrem sejak swing dicatat berjalan, jadi tidak ada referensi histori jauh (mn[i]) yang memaksa
-//    TradingView memperbesar buffer dan mengulang seluruh perhitungan dari awal
+// Performance notes (results are unchanged):
+//  - the order block list is checked only when price crosses the nearest boundary or a new block appears
+//  - when breakers are hidden, broken order blocks are removed immediately
+//  - inactive slots calculate nothing
+//  - the extreme candle since the swing is tracked incrementally, so there are no distant history references
+//    that would force a larger buffer and a full recalculation
 f_obMtf(act, len, useBody, nBull, nBear, showBrk) =>
     var os = 0
     var ObSwing sTop = ObSwing.new(na, na)
@@ -889,7 +897,7 @@ f_obMtf(act, len, useBody, nBull, nBear, showBrk) =>
     [outBull, outBear]
 
 f_obDrawMtf(float[] arr, css, brkCss, tfTxt) =>
-    n = arr.size() / 5
+    n = int(arr.size() / 5)
     if n > 0
         for j = 0 to n - 1
             tp  = arr.get(j * 5)
@@ -928,7 +936,7 @@ if barstate.islast
         lb.delete()
     obLabels.clear()
 
-// Gambar OB di bar terakhir
+// Draw order blocks on the last bar
 if barstate.islast
     for bx in obBoxes
         bx.delete()
@@ -956,7 +964,7 @@ if barstate.islast
             for i = 0 to bullishOb.size() - 1
                 el = bullishOb.get(i)
                 if obShowBrk
-                    // persis seperti aslinya: N elemen terakhir, termasuk breaker
+                    // same as the original: last N elements, breakers included
                     if i <= obShowBull - 1
                         f_obDisplay(el, obBullCss, obBullBrkCss)
                 else if not el.breaker and cnt < obShowBull
