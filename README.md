@@ -14,6 +14,7 @@ ICT Concepts points of interest from several timeframes on one chart — no swit
 ## Features
 
 - **Fair Value Gaps (FVG)** from 4 timeframes at once (default 1H · 30M · 15M · 5M), each with its own color
+  - by default only TF 1 FVGs are shown; turn on **Show FVG** for the other timeframes in the settings
 - **Balanced Price Range (BPR)** — bullish FVG meeting bearish FVG on the same timeframe
   - only active FVGs form a BPR; one new FVG can form several BPRs
   - BPR is invalid if its overlap area was already mitigated by a candle body
