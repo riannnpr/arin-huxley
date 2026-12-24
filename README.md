@@ -3,6 +3,8 @@
 Indicator for **TradingView (Pine Script)** and the **Exness web terminal (Indie)** that shows
 ICT Concepts points of interest from several timeframes on one chart — no switching timeframes.
 
+**[Get Arin Huxley on TradingView](https://www.tradingview.com/script/aEfxy1CE-Arin-Huxley/)** — free and open-source, no code to copy.
+
 ![Arin Huxley on XAUUSD](screenshots/screenshotsxauusd.png)
 
 | BTCUSD | OILUSD |
@@ -33,6 +35,10 @@ ICT Concepts points of interest from several timeframes on one chart — no swit
 ## Install
 
 **TradingView**
+
+Open [Arin Huxley on TradingView](https://www.tradingview.com/script/aEfxy1CE-Arin-Huxley/) and add it to your chart from there.
+
+Or install it from the code in this repo:
 1. Open a chart → **Pine Editor** (bottom panel)
 2. Delete the template, paste the whole content of `Arin_Huxley.pine`
 3. **Save** → **Add to chart**
